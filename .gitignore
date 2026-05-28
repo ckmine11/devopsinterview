@@ -1,0 +1,12 @@
+node_modules/
+.env
+.env.*
+!.env.example
+uploads/
+backup_temp/
+*.log
+*.zip
+*.tar.gz
+.next/
+.DS_Store
+backend/gdrive-service-account.json
