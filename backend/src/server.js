@@ -62,7 +62,9 @@ if (cluster.isPrimary && process.env.NODE_ENV === "production") {
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));
 
   const allowedOrigins = [
-    ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL] : []),
+    ...(process.env.FRONTEND_URL ? [process.env.FRONTEND_URL, process.env.FRONTEND_URL.replace('https://', 'https://www.')] : []),
+    "https://devopsinterview.online",
+    "https://www.devopsinterview.online",
     "http://localhost:3000",
     "http://localhost:8080",
     "http://localhost:8081",

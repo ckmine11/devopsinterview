@@ -47,10 +47,10 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL}
-        NEXT_PUBLIC_QR_IMAGE_URL: ${NEXT_PUBLIC_QR_IMAGE_URL}
-        NEXT_PUBLIC_BUNDLE_PRICE: ${NEXT_PUBLIC_BUNDLE_PRICE}
-        NEXT_PUBLIC_SUPPORT_EMAIL: ${NEXT_PUBLIC_SUPPORT_EMAIL}
+        NEXT_PUBLIC_API_URL: https://devopsinterview.online
+        NEXT_PUBLIC_QR_IMAGE_URL: /qr.png
+        NEXT_PUBLIC_BUNDLE_PRICE: "159"
+        NEXT_PUBLIC_SUPPORT_EMAIL: trenddecoded769@gmail.com
     container_name: devops_frontend
     env_file:
       - ./frontend/.env
