@@ -28,7 +28,7 @@ if (cluster.isPrimary && process.env.NODE_ENV === "production") {
 
   // Only the primary node handles background tasks to avoid duplication
   connectDB().then(() => {
-    initBot();
+    initBot(true);
     initBackupCron();
   }).catch(err => {
     console.error("[Cluster] Primary node DB connection failed:", err);
@@ -55,8 +55,11 @@ if (cluster.isPrimary && process.env.NODE_ENV === "production") {
   // If we are in dev mode, we need to initialize the bot and cron here 
   // since the primary block above is only for production.
   if (process.env.NODE_ENV !== "production") {
-    initBot();
+    initBot(true);
     initBackupCron();
+  } else {
+    // In production, workers just need the bot initialized for sending messages (no polling)
+    initBot(false);
   }
 
   app.use(helmet({ crossOriginResourcePolicy: { policy: "cross-origin" } }));

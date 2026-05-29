@@ -6,129 +6,135 @@ const { sendEmail, getReceiptTemplate } = require("../utils/email");
 
 let bot = null;
 
-const initBot = () => {
+const initBot = (isPrimary = true) => {
   if (!process.env.TELEGRAM_BOT_TOKEN) {
     console.warn("[Telegram] Bot token not set — skipping init");
     return;
   }
 
-  bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: true });
+  // Initialize bot for ALL processes so they can SEND messages.
+  // But ONLY enable polling on the Primary process to avoid conflicts.
+  bot = new TelegramBot(process.env.TELEGRAM_BOT_TOKEN, { polling: isPrimary });
 
-  bot.on("polling_error", (err) => console.error("[Telegram] Polling error:", err.message));
+  if (isPrimary) {
+    bot.on("polling_error", (err) => console.error("[Telegram] Polling error:", err.message));
 
-  bot.on("callback_query", async (query) => {
-    const { data, message, from } = query;
-    if (!data) return;
-    
-    // Security check: Only allow callbacks from the configured admin chat
-    if (message.chat.id.toString() !== process.env.TELEGRAM_ADMIN_CHAT_ID) {
-      console.warn(`[Security] Unauthorized Telegram callback attempt from chat ${message.chat.id}`);
-      return;
-    }
-
-    const sep = data.indexOf("_");
-    if (sep === -1) return;
-    const action = data.slice(0, sep);
-    const paymentId = data.slice(sep + 1);
-
-    if (action !== "approve" && action !== "reject") return;
-
-    try {
-      const payment = await Payment.findById(paymentId);
-
-      if (!payment) {
-        await bot.answerCallbackQuery(query.id, { text: "❌ Payment not found" });
-        return;
-      }
-      if (payment.status !== "pending") {
-        await bot.answerCallbackQuery(query.id, { text: `⚠️ Already ${payment.status}` });
+    bot.on("callback_query", async (query) => {
+      const { data, message, from } = query;
+      if (!data) return;
+      
+      // Security check: Only allow callbacks from the configured admin chat
+      if (message.chat.id.toString() !== process.env.TELEGRAM_ADMIN_CHAT_ID) {
+        console.warn(`[Security] Unauthorized Telegram callback attempt from chat ${message.chat.id}`);
         return;
       }
 
-      const ist = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
+      const sep = data.indexOf("_");
+      if (sep === -1) return;
+      const action = data.slice(0, sep);
+      const paymentId = data.slice(sep + 1);
 
-      if (action === "approve") {
-        payment.status = "approved";
-        payment.approvedAt = new Date();
-        await payment.save();
+      if (action !== "approve" && action !== "reject") return;
 
-        const user = await User.findByIdAndUpdate(payment.userId, {
-          isPaid: true,
-          purchaseDate: new Date(),
-        }, { new: true });
+      try {
+        const payment = await Payment.findById(paymentId);
 
-        // Send Receipt Email
-        if (user) {
-          sendEmail({
-            to: user.email,
-            subject: "Payment Approved! 🎉 - DevOps Mastery",
-            html: getReceiptTemplate(user.name),
-          }).catch(err => console.error("Receipt email error:", err));
+        if (!payment) {
+          await bot.answerCallbackQuery(query.id, { text: "❌ Payment not found" });
+          return;
+        }
+        if (payment.status !== "pending") {
+          await bot.answerCallbackQuery(query.id, { text: `⚠️ Already ${payment.status}` });
+          return;
         }
 
-        await bot.answerCallbackQuery(query.id, { text: "✅ Approved! User can now download." });
+        const ist = new Date().toLocaleString("en-IN", { timeZone: "Asia/Kolkata" });
 
-        // Edit the original message to show approved status
-        const caption = (message.caption || message.text || "") +
-          `\n\n✅ <b>APPROVED</b> by ${escapeHtml(from.first_name)}\n🕐 ${ist}`;
+        if (action === "approve") {
+          payment.status = "approved";
+          payment.approvedAt = new Date();
+          await payment.save();
 
-        try {
-          if (message.photo) {
-            await bot.editMessageCaption(caption, {
-              chat_id: message.chat.id,
-              message_id: message.message_id,
-              parse_mode: "HTML",
-              reply_markup: { inline_keyboard: [] },
-            });
-          } else {
-            await bot.editMessageText(caption, {
-              chat_id: message.chat.id,
-              message_id: message.message_id,
-              parse_mode: "HTML",
-              reply_markup: { inline_keyboard: [] },
-            });
+          const user = await User.findByIdAndUpdate(payment.userId, {
+            isPaid: true,
+            purchaseDate: new Date(),
+          }, { new: true });
+
+          // Send Receipt Email
+          if (user) {
+            sendEmail({
+              to: user.email,
+              subject: "Payment Approved! 🎉 - DevOps Mastery",
+              html: getReceiptTemplate(user.name),
+            }).catch(err => console.error("Receipt email error:", err));
           }
-        } catch (_) {}
 
-        console.log(`[Telegram] Payment ${paymentId} approved by ${from.first_name}`);
+          await bot.answerCallbackQuery(query.id, { text: "✅ Approved! User can now download." });
 
-      } else {
-        payment.status = "rejected";
-        payment.rejectedAt = new Date();
-        await payment.save();
+          // Edit the original message to show approved status
+          const caption = (message.caption || message.text || "") +
+            `\n\n✅ <b>APPROVED</b> by ${escapeHtml(from.first_name)}\n🕐 ${ist}`;
 
-        await bot.answerCallbackQuery(query.id, { text: "❌ Rejected." });
+          try {
+            if (message.photo) {
+              await bot.editMessageCaption(caption, {
+                chat_id: message.chat.id,
+                message_id: message.message_id,
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: [] },
+              });
+            } else {
+              await bot.editMessageText(caption, {
+                chat_id: message.chat.id,
+                message_id: message.message_id,
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: [] },
+              });
+            }
+          } catch (_) {}
 
-        const caption = (message.caption || message.text || "") +
-          `\n\n❌ <b>REJECTED</b> by ${escapeHtml(from.first_name)}\n🕐 ${ist}`;
+          console.log(`[Telegram] Payment ${paymentId} approved by ${from.first_name}`);
 
-        try {
-          if (message.photo) {
-            await bot.editMessageCaption(caption, {
-              chat_id: message.chat.id,
-              message_id: message.message_id,
-              parse_mode: "HTML",
-              reply_markup: { inline_keyboard: [] },
-            });
-          } else {
-            await bot.editMessageText(caption, {
-              chat_id: message.chat.id,
-              message_id: message.message_id,
-              parse_mode: "HTML",
-              reply_markup: { inline_keyboard: [] },
-            });
-          }
-        } catch (_) {}
+        } else {
+          payment.status = "rejected";
+          payment.rejectedAt = new Date();
+          await payment.save();
 
-        console.log(`[Telegram] Payment ${paymentId} rejected by ${from.first_name}`);
+          await bot.answerCallbackQuery(query.id, { text: "❌ Rejected." });
+
+          const caption = (message.caption || message.text || "") +
+            `\n\n❌ <b>REJECTED</b> by ${escapeHtml(from.first_name)}\n🕐 ${ist}`;
+
+          try {
+            if (message.photo) {
+              await bot.editMessageCaption(caption, {
+                chat_id: message.chat.id,
+                message_id: message.message_id,
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: [] },
+              });
+            } else {
+              await bot.editMessageText(caption, {
+                chat_id: message.chat.id,
+                message_id: message.message_id,
+                parse_mode: "HTML",
+                reply_markup: { inline_keyboard: [] },
+              });
+            }
+          } catch (_) {}
+
+          console.log(`[Telegram] Payment ${paymentId} rejected by ${from.first_name}`);
+        }
+      } catch (err) {
+        console.error("[Telegram] Callback error:", err.message);
+        try { await bot.answerCallbackQuery(query.id, { text: "⚠️ Error — check server logs" }); } catch (_) {}
       }
-    } catch (err) {
-      console.error("[Telegram] Callback error:", err.message);
-      try { await bot.answerCallbackQuery(query.id, { text: "⚠️ Error — check server logs" }); } catch (_) {}
-    }
-  });
+    });
 
-  console.log("[Telegram] Bot initialized");
+    console.log("[Telegram] Bot polling initialized on primary process");
+  } else {
+    console.log("[Telegram] Bot initialized for sending on worker process");
+  }
 };
 
 const sendPaymentNotification = async ({ paymentId, userName, email, utr, transactionId, screenshotPath }) => {
